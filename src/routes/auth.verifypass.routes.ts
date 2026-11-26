@@ -1,8 +1,8 @@
 import express from "express";
-import { verifyPassword } from "../controllers/auth.controller";
-import { validate } from "../middlewares/validate";
-import { verifyPasswordSchema } from "../validators/auth.validator";
-import { verifyPassLimiter } from "../middlewares/rateLimiter";
+import { verifyPassword } from "../controllers/auth.controller.js";
+import { validate } from "../middlewares/validate.js";
+import { verifyPasswordSchema } from "../validators/auth.validator.js";
+import { verifyPassLimiter } from "../middlewares/rateLimiter.js";
 
 const router = express.Router();
 

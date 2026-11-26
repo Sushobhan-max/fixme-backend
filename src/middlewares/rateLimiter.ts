@@ -2,7 +2,7 @@ import rateLimit from "express-rate-limit";
 
 
 const createRateLimiter = (message: string) => rateLimit({
-    windowMs: 1 * 60 * 1000, // 15 minutes
+    windowMs: 15 * 60 * 1000, // 15 minutes
     limit: 10, // limit each IP to 5 requests per windowMs
     standardHeaders: "draft-8",
     legacyHeaders: false,

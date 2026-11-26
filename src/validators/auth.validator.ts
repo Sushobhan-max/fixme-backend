@@ -43,6 +43,7 @@ export const resetPasswordSchema = z.object({
         .regex(/[A-Z]/, "Must contain an uppercase letter")
         .regex(/[a-z]/, "Must contain a lowercase letter")
         .regex(/[0-9]/, "Must contain a number")
-        .regex(/[!@#$%^&*(),.?\":{}|<>]/, "Must contain a special character")
+        .regex(/[!@#$%^&*(),.?\":{}|<>]/, "Must contain a special character"),
+    resetToken: z.string().min(1, "Reset token is required")
 })
 

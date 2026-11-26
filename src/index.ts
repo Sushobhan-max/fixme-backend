@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express, { type Express, type Request, type Response, type NextFunction } from 'express';
 import { connectDB } from './config/db.js'
 import authSignupRoutes from './routes/auth.signup.routes.js';
@@ -9,9 +10,12 @@ import authLogoutRoutes from './routes/auth.logout.routes.js'
 import authForgotPass from './routes/auth.forgotpass.routes.js'
 import authVerifyPass from './routes/auth.verifypass.routes.js'
 import authResetPass from './routes/auth.resetpass.routes.js'
+import authMe from './routes/auth.me.routes.js'
+import googleOAuth from './routes/auth.google.routes.js'
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import cors from 'cors';
+import githubOAuth from "./routes/auth.github.routes.js";
 
 const app: Express = express();
 const port = process.env.PORT || 3000;
@@ -34,6 +38,9 @@ app.use('/api/v1/auth/logout', authLogoutRoutes);
 app.use('/api/v1/auth/forgot-password', authForgotPass);
 app.use('/api/v1/auth/verify-password', authVerifyPass);
 app.use('/api/v1/auth/reset-password', authResetPass);
+app.use('/api/v1/auth/me', authMe);
+app.use('/api/v1/auth/google', googleOAuth);
+app.use("/api/v1/auth/github", githubOAuth);
 
 app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
     res.status(500).json({ message: "Internal server error" });
