@@ -47,3 +47,37 @@ export const resetPasswordSchema = z.object({
     resetToken: z.string().min(1, "Reset token is required")
 })
 
+export const updateUserSchema = z.object({
+    firstName: z.string().trim().min(2, "FirstName must be atleast 2 characters").max(50).optional(),
+    lastName: z.string().trim().min(2, "LastName must be atleast 2 characters").max(50).optional(),
+}).refine(
+    (data) => data.firstName !== undefined || data.lastName !== undefined, {
+    message: "At least one of firstName or lastName is required"
+});
+
+const dateOfBirthSchema = z.string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD")
+    .refine((value) => {
+        const date = new Date(`${value}T00:00:00.000Z`);
+        return !Number.isNaN(date.getTime()) &&
+            date.toISOString().slice(0, 10) === value &&
+            date <= new Date();
+    }, "Enter a valid past date")
+    .transform((value) => new Date(`${value}T00:00:00.000Z`));
+
+export const onboardingProfileSchema = z.object({
+    username: z.string().trim().toLowerCase().min(3).max(30).regex(/^[a-z0-9_]+$/).optional(),
+    dateOfBirth: dateOfBirthSchema.optional(),
+    timezone: z.string().trim().refine((timezone) => {
+        try {
+            new Intl.DateTimeFormat("en-US", { timeZone: timezone });
+            return true;
+        } catch {
+            return false;
+        }
+    }, "Invalid timezone").optional()
+})
+
+export const weeklyReminderSchema = z.object({
+    enabled: z.boolean(),
+});

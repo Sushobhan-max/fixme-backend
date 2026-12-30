@@ -1,8 +1,8 @@
 import express from "express";
-import { getMe } from "../controllers/auth.controller.js";
+import { deleteAccount } from "../controllers/account.controller.js";
 import { protect } from "../middlewares/auth.middleware.js";
 
 const router = express.Router();
-router.get("/", protect, getMe);
 
+router.delete("/", protect, deleteAccount);
 export default router;

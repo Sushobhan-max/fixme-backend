@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
 
-const transporter = nodemailer.createTransport({
+export const transporter = nodemailer.createTransport({
     service: 'gmail',
     auth: {
         user: process.env.GMAIL_USER,
@@ -10,7 +10,7 @@ const transporter = nodemailer.createTransport({
 
 export const sendOtpEmail = async (email: string, otp: string) => {
     await transporter.sendMail({
-        from: `"Fixme" <${process.env.GMAIL_USER}>`, 
+        from: `"Fixme" <${process.env.GMAIL_USER}>`,
         to: email,
         subject: 'Your OTP Code',
         html: `
@@ -42,3 +42,4 @@ export const sendOtpEmail = async (email: string, otp: string) => {
         `,
     });
 };
+

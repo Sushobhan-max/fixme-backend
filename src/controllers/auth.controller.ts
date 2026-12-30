@@ -128,6 +128,12 @@ export const login = async (req: Request, res: Response) => {
                 firstName: isUserExists.firstName,
                 lastName: isUserExists.lastName,
                 email: isUserExists.email,
+                avatarUrl: isUserExists.avatarUrl ?? null,
+                username: isUserExists.username,
+                dateOfBirth: isUserExists.dateOfBirth,
+                timezone: isUserExists.timezone,
+                hasCompletedOnboarding: isUserExists.hasCompletedOnboarding,
+                weeklyReminderEnabled: isUserExists.weeklyReminderEnabled,
             },
         });
     } catch (error: unknown) {
@@ -204,6 +210,12 @@ export const refreshTokenFunc = async (req: Request, res: Response) => {
                 firstName: userExists.firstName,
                 lastName: userExists.lastName,
                 email: userExists.email,
+                avatarUrl: userExists.avatarUrl ?? null,
+                username: userExists.username,
+                dateOfBirth: userExists.dateOfBirth,
+                timezone: userExists.timezone,
+                hasCompletedOnboarding: userExists.hasCompletedOnboarding,
+                weeklyReminderEnabled: userExists.weeklyReminderEnabled,
             },
         });
 
@@ -317,113 +329,147 @@ export const resetPassword = async (req: Request, res: Response) => {
     }
 };
 
-export const getMe = async (req: Request, res: Response) => {
+export const updateUser = async (req: Request, res: Response) => {
     try {
         const userId = req.user?.userId;
         if (!userId) {
             return res.status(401).json({ message: "Unauthorized" });
-        }
-        const isUserExists = await User.findById(userId);
-        if (!isUserExists) {
-            return res.status(401).json({ message: "Unauthorized" });
+        };
+
+        const updatedUser = await User.findByIdAndUpdate(
+            userId,
+            { $set: req.body }, { returnDocument: "after", runValidators: true });
+        if (!updatedUser) {
+            return res.status(404).json({ message: "User not found" });
         }
         res.status(200).json({
-            user: {
-                id: isUserExists._id,
-                firstName: isUserExists.firstName,
-                lastName: isUserExists.lastName,
-                email: isUserExists.email,
-            }
+            message: "User updated successfully", user: {
+                id: updatedUser._id,
+                firstName: updatedUser.firstName,
+                lastName: updatedUser.lastName,
+                email: updatedUser.email,
+                avatarUrl: updatedUser.avatarUrl ?? null,
+                username: updatedUser.username,
+                dateOfBirth: updatedUser.dateOfBirth,
+                timezone: updatedUser.timezone,
+                hasCompletedOnboarding: updatedUser.hasCompletedOnboarding,
+                weeklyReminderEnabled: updatedUser.weeklyReminderEnabled,
+            },
         });
-    } catch (error) {
-        console.error("Get current user failed:", error);
+    } catch (error: unknown) {
+        console.error("User update failed:", error);
         return res.status(500).json({ message: "Something went wrong" });
     }
+}
 
+export const updateOnboardingProfile = async (req: Request, res: Response) => {
+    try {
+        const userId = req.user?.userId;
+        if (!userId) {
+            return res.status(401).json({ message: "Unauthorized" });
+        };
+        const { username, dateOfBirth, timezone } = req.body;
+
+        if (username !== undefined) {
+            const usernameExists = await User.findOne({
+                username,
+                _id: { $ne: userId },
+            });
+            if (usernameExists) {
+                return res.status(409).json({ message: "Username is already taken" });
+            }
+        }
+
+        const fieldsToUpdate: {
+            username?: string,
+            dateOfBirth?: Date,
+            timezone?: string
+        } = {};
+
+        if (username !== undefined) fieldsToUpdate.username = username;
+        if (dateOfBirth !== undefined) fieldsToUpdate.dateOfBirth = dateOfBirth;
+        if (timezone !== undefined) fieldsToUpdate.timezone = timezone;
+        if (Object.keys(fieldsToUpdate).length === 0) {
+            return res.status(400).json({ message: "Send at least one profile field" });
+        }
+
+        const updatedUser = await User.findByIdAndUpdate(
+            userId,
+            { $set: fieldsToUpdate },
+            { returnDocument: "after", runValidators: true }
+        );
+
+        if (!updatedUser) {
+            return res.status(404).json({ message: "User not found" });
+        }
+
+
+        return res.status(200).json({
+            message: "Onboarding profile saved",
+            user: {
+                id: updatedUser._id,
+                firstName: updatedUser.firstName,
+                lastName: updatedUser.lastName,
+                email: updatedUser.email,
+                avatarUrl: updatedUser.avatarUrl ?? null,
+                username: updatedUser.username,
+                dateOfBirth: updatedUser.dateOfBirth,
+                timezone: updatedUser.timezone,
+                hasCompletedOnboarding: updatedUser.hasCompletedOnboarding,
+                weeklyReminderEnabled: updatedUser.weeklyReminderEnabled,
+            },
+        });
+    } catch (error: unknown) {
+        if (
+            typeof error === "object" &&
+            error !== null &&
+            "code" in error &&
+            error.code === 11000
+        ) {
+            return res.status(409).json({ message: "Username is already taken" });
+        }
+        console.error("Saving onboarding profile failed:", error);
+        return res.status(500).json({ message: "Could not save onboarding profile" });
+    };
 }
 
 
 
-
-
-
-
-
-
 /*
-AUTH FLOW
+SECURITY CODE NOTES — token/hash অংশ মনে রাখার জন্য
 
-১) SIGNUP / EMAIL VERIFY
-signUp
-  → User document তৈরি করে। Password থাকলে user.model-এর pre-save hook
-    সেটাকে bcrypt hash করে; database-এ আসল password রাখা হয় না।
-  → Signup OTP তৈরি করে email-এ পাঠায়।
+1) Login-এর token
+   - Access token অল্প সময়ের জন্য। Frontend protected API-তে এটা Bearer token হিসেবে পাঠায়।
+   - Refresh token দীর্ঘসময় login ধরে রাখে; raw token শুধু HttpOnly cookie-তে থাকে।
 
-verifySignUp
-  → Email + OTP + purpose + ৫ মিনিটের সময়সীমা মিলিয়ে OTP-টা database থেকে
-    delete করে। Delete হওয়ায় একই OTP দ্বিতীয়বার ব্যবহার করা যায় না।
-  → তারপর user-কে verified করে।
+2) Refresh token-এর hash
+   - SHA-256 দিয়ে raw refresh token-এর hash বানিয়ে DB-তে রাখি; raw token DB-তে রাখি না।
+   - Refresh request-এ cookie-র token আবার hash করে DB hash-এর সঙ্গে মেলাই।
+   - এতে DB leak হলে hash দেখে attacker raw refresh token বের করতে পারে না।
 
-resendOtp
-  → ওই email/purpose-এর আগের OTP মুছে নতুন OTP পাঠায়।
+3) Refresh token যাচাই ও rotation
+   - JWT verify signature এবং expiry check করে; session query userId, hash, expiry, revokedAt-ও check করে।
+   - সফল refresh-এ নতুন refresh token হয় এবং DB-তে পুরোনো hash নতুন hash দিয়ে replace হয়।
+   - তাই পুরোনো token আর মেলে না। Atomic update একই পুরোনো token দিয়ে একসঙ্গে আসা request-এর মধ্যে একটিকে সফল হতে দেয়।
 
-২) LOGIN: ACCESS TOKEN + REFRESH TOKEN
-login
-  → User আছে, verified, password আছে এবং password মেলে কি না check করে।
-  → Access token তৈরি করে response-এ দেয়। Frontend এটা Redux-এ রাখে এবং
-    protected API call করলে `Authorization: Bearer <accessToken>` header-এ
-    পাঠায়। Auth middleware JWT verify করে `req.user`-এ userId রাখে।
-  → Refresh token তৈরি করে `refreshTokenRes` নামের HttpOnly cookie-তে দেয়।
-    Frontend JavaScript এই cookie পড়তে পারে না; browser নিজে request-এর সঙ্গে
-    পাঠায়।
-  → Database-এ refresh token-এর raw value নয়, SHA-256 hash রাখা হয়।
+4) Logout
+   - Cookie-র refresh token hash করে তার session-এ revokedAt বসাই এবং cookie clear করি।
+   - Revoked refresh token দিয়ে আর নতুন access token পাওয়া যায় না।
 
-দুটো token কেন আলাদা?
-  → Access token অল্প সময়ের জন্য: protected API-তে user চেনানোর কাজে লাগে।
-  → Refresh token দীর্ঘ সময়ের জন্য: access token expire হলে নতুন token pair
-    পাওয়ার কাজে লাগে। এটা cookie-তে থাকে, তাই frontend-এর Redux-এ রাখতে হয় না।
+5) Password reset token
+   - OTP ঠিক হলে randomBytes দিয়ে unpredictable reset token বানাই। Raw token frontend-কে দিই, DB-তে শুধু SHA-256 hash রাখি।
+   - Reset request-এ পাঠানো raw token hash করে email, stored hash, expiry ও isUsed মিলাই।
+   - findOneAndUpdate একই operation-এ isUsed true করে, তাই token দ্বিতীয়বার ব্যবহার করা যায় না।
 
-৩) ACCESS TOKEN EXPIRE হলে: REFRESH + ROTATION
-refreshTokenFunc
-  → Frontend `/auth/authToken` call করে; browser cookie থেকে refresh token
-    নিজে পাঠায়।
-  → Backend JWT signature/expiry verify করে, token hash করে এবং database-এ
-    একই user-এর active, unexpired, non-revoked session খোঁজে।
-  → সব check ঠিক হলে নতুন access token বানায়। একই সময়ে নতুন refresh token-ও
-    বানায় এবং database-এ পুরোনো hash-টা নতুন hash দিয়ে replace করে।
-  → নতুন refresh token একই `refreshTokenRes` cookie name-এ পাঠায়; browser
-    আগের cookie value-র বদলে নতুন value রাখে। Access token + user data
-    response-এ যায়; frontend Redux update করে।
-  → এই rotation-এর কারণ: refresh-এর পর পুরোনো refresh token আর database-এর
-    hash-এর সঙ্গে মেলে না, তাই সেটি দিয়ে আবার access token নেওয়া যায় না।
-    পুরোনো hash মেলানো atomic update একই token দিয়ে একসঙ্গে আসা request-এর
-    মধ্যে একটাকেই সফল হতে দেয়।
+6) Password hash
+   - Password কম entropy-র secret, তাই bcrypt দিয়ে slow hash করি। SHA-256 দ্রুত হওয়ায় password hash করার জন্য সেটা ব্যবহার করি না।
 
-৪) LOGOUT
-logout
-  → Cookie-র refresh token hash করে শুধু ওই login session-টা revoked করে।
-  → Cookie clear করে। Revoked session দিয়ে আর access token refresh করা যায় না।
-
-৫) PASSWORD RESET
-forgotPassword
-  → Email account আছে কি না প্রকাশ না করে একই response দেয়; verified user-এর
-    জন্য reset OTP পাঠায়।
-verifyPassword
-  → ৫ মিনিটের reset OTP একবার ব্যবহার করে মুছে দেয়। ৩২-byte random reset
-    token বানায়; raw token frontend-কে দেয়, শুধু hash database-এ রাখে।
-resetPassword
-  → Email + token hash + unused status + ১০ মিনিটের বয়স check করে token used
-    করে, password bcrypt hash করে update করে, এবং user-এর active refresh
-    sessions revoke করে।
-  → আগে issue করা access token stateless; সেগুলো তাদের expiry পর্যন্ত চলতে
-    পারে। Refresh session revoke করলে নতুন access token আর পাওয়া যাবে না।
-
-৬) CURRENT USER
-getMe
-  → Route-এর `protect` middleware আগে Bearer access token verify করে।
-  → এখানে `req.user.userId` দিয়ে database থেকে বর্তমান user খুঁজে response দেয়।
-
-Google ও GitHub callback আলাদা controller-এ আছে। ওগুলো provider identity
-verify করার পর login-এর মতোই refresh session তৈরি করে; access token পরে
-`/auth/authToken` call-এ পাওয়া যায়।
+7) Password reset-এর পর session
+   - সব active refresh session revoke করি, যাতে পুরোনো refresh token দিয়ে নতুন access token না আসে।
+   - আগে issue করা access token stateless; সেগুলো expiry না হওয়া পর্যন্ত চলতে পারে।
 */
+
+
+
+
+
